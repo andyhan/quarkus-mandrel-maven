@@ -2,9 +2,9 @@ ARG MANDREL_IMAGE=quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25
 
 FROM ${MANDREL_IMAGE}
 
-ARG MAVEN_VERSION=3.9.16
+ARG MAVEN_VERSION=3.10.3
 ARG MVND_VERSION=1.0.6
-ARG NODE_VERSION=24.21.0
+ARG NODE_VERSION=26.15.1
 
 ENV MAVEN_BINARY_URL=https://dlcdn.apache.org/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz
 ENV MVND_BINARY_URL=https://downloads.apache.org/maven/mvnd/${MVND_VERSION}/maven-mvnd-${MVND_VERSION}-linux-amd64.tar.gz
@@ -16,8 +16,12 @@ ENV MVND_HOME=/opt/mvnd
 ENV NODE_HOME=/opt/node
 ENV PATH="${MVND_HOME}/bin:${MAVEN_HOME}/bin:${NODE_HOME}/bin:${PATH}"
 ENV MAVEN_OPTS="-Xmx1024m -Djava.awt.headless=true -Djava.net.preferIPv4Stack=true -Dfile.encoding=UTF-8"
+ENV pnpm_config_registry="https://registry.npmmirror.com"
 
 USER root
+
+# Copy standalone pnpm 12 (glibc build for UBI, includes node-gyp)
+COPY --from=ghcr.io/pnpm/pnpm:12 /opt/pnpm /opt/pnpm
 
 RUN mkdir -p /opt/maven && curl -fL $MAVEN_BINARY_URL | tar zxv -C /opt/maven --strip-components=1 \
     && mkdir -p /opt/mvnd && curl -fL $MVND_BINARY_URL | tar zxv -C /opt/mvnd --strip-components=1 \
@@ -26,11 +30,9 @@ RUN mkdir -p /opt/maven && curl -fL $MAVEN_BINARY_URL | tar zxv -C /opt/maven --
     && ln -s ${MVND_HOME}/bin/mvnd /usr/bin/mvnd \
     && ln -s ${NODE_HOME}/bin/node /usr/bin/node \
     && ln -s ${NODE_HOME}/bin/npm /usr/bin/npm \
-    && ln -s ${NODE_HOME}/bin/corepack /usr/bin/corepack \
+    && for bin in pnpm pn pnpx pnx; do ln -s "/opt/pnpm/$bin" "/usr/local/bin/$bin"; done \
     && node -v \
-    && npm install --global corepack@latest \
-    && corepack enable pnpm \
-    && corepack prepare pnpm@latest-11 --activate \
-    && pnpm config set --location=global registry "https://registry.npmmirror.com/" \
     && pnpm -v \
     && microdnf clean all && [ ! -d /var/cache/yum ] || rm -rf /var/cache/yum
+
+#USER 1001
